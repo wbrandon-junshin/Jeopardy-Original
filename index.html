@@ -522,6 +522,12 @@ body {
 </div>
 
 <script>
+/* =====================================================================
+   CUSTOM BUZZER SOUND EFFECT (REPLACE FILENAME WITH YOUR MP3 FILE)
+   Place your buzzer.mp3 in the same folder as index.html.
+   ===================================================================== */
+const BUZZER_SOUND_MP3 = "./Correct.mp3"; // <-- Edit path/filename to your custom buzzer MP3
+
 /* SOUND EFFECTS (WEB AUDIO API) */
 let audioCtx = null;
 let soundEnabled = true;
@@ -568,9 +574,14 @@ const sfx = {
   },
   buzzIn() {
     if (!soundEnabled) return;
-    const now = getAudioContext().currentTime;
-    playTone(880, "sawtooth", now, 0.12, 0.14);
-    playTone(1046.5, "sawtooth", now + 0.12, 0.18, 0.14);
+    const audio = new Audio(BUZZER_SOUND_MP3);
+    audio.volume = 0.85;
+    audio.play().catch(err => {
+      console.warn("Custom buzzer MP3 not found or blocked, using fallback tone:", BUZZER_SOUND_MP3, err);
+      const now = getAudioContext().currentTime;
+      playTone(880, "sawtooth", now, 0.12, 0.14);
+      playTone(1046.5, "sawtooth", now + 0.12, 0.18, 0.14);
+    });
   },
   awardPoints() {
     if (!soundEnabled) return;
