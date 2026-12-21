@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="shortcut icon" href="Junshin.png" type="Junshin.ico" />
+<meta name="author" content="Brandon Wethy">
+<title>Jeopardy Board</title>
+
+<!-- Firebase Compat SDKs -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<!-- QRCode.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="./firebase-config.js"></script>
+<script src="./questions.js"></script>
+
+<style>
+@font-face {
+    font-family: "Anton";
+    src: url("./Anton-Regular.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+}
+body {
+  margin: 0;
+  background: radial-gradient(circle, #000428, #000000);
+  font-family: 'Anton', sans-serif;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  box-sizing: border-box;
+  min-height: 100vh;
+}
+
+/* SCOREBOARD TOP BAR */
+.scoreboard {
+  width: 95%;
+  max-width: 1100px;
+  background: linear-gradient(to right, #0d1b8c, #00064d);
+  border: 6px solid #222;
+  outline: 3px solid #1a33ff;
+  padding: 12px 18px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: white;
+  box-shadow: 0 0 25px rgba(0,0,0,0.8);
+}
+
+.scoreboard-title {
+  font-size: 1.6rem;
+  letter-spacing: 2px;
+  color: #FFD700;
+  text-shadow: 2px 2px 0 #000;
+  padding-right: 16px;
+  border-right: 2px solid rgba(255,255,255,0.2);
+  white-space: nowrap;
+}
+
+.player-list {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.empty-hint {
+  color: rgba(255,255,255,0.5);
+  font-size: 1.05rem;
+  letter-spacing: 1px;
+}
+
+.player-item {
+  background: rgba(0,0,0,0.55);
+  border: 2px solid rgba(255,255,255,0.2);
+  border-radius: 10px;
+  padding: 6px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.player-item.buzzed {
+  border-color: #FFD700;
+  background: rgba(255, 215, 0, 0.2);
+  box-shadow: 0 0 18px rgba(255, 215, 0, 0.8);
+  transform: scale(1.06);
+}
+
+.player-item.locked-out {
+  opacity: 0.45;
+  border-color: #ff5c5c;
+}
+
+.player-name {
+  font-size: 1.15rem;
+  letter-spacing: 1px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-score {
+  color: #FFD700;
+  font-size: 1.35rem;
+  text-shadow: 1px 1px 0 #000;
+  padding: 1px 6px;
+}
+
+.topbar-btn {
+  background: rgba(0, 0, 0, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  color: #FFD700;
+  font-family: 'Anton', sans-serif;
+  font-size: 1.1rem;
+  height: 40px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.topbar-btn:hover {
+  transform: scale(1.06);
+  border-color: #FFD700;
+}
+
+/* BOARD */
+.board {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  width: 95%;
+  max-width: 1100px;
+  background: black;
+  padding: 6px;
+  border: 6px solid #222;
+  box-sizing: border-box;
+}
+
+.cell {
+  background: linear-gradient(to bottom, #1a33ff, #000a99);
+  border: 3px solid black;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+}
+
+.category {
+  height: 75px;
+  color: white;
+  font-size: 1.3rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 10px;
+  cursor: default;
+  user-select: none;
+}
+
+.value {
+  height: 88px;
+  color: #FFD700;
+  font-size: 2.4rem;
+  cursor: pointer;
+  text-shadow: 2px 2px 0 #000, 0 0 10px rgba(255,215,0,0.5);
+}
+
+.value:hover { filter: brightness(1.2); }
+
+.value.used {
+  background: black;
+  color: black;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* QUESTION MODAL */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle, rgba(0,0,50,0.95), black);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  z-index: 100;
+}
+
+.modal.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.modal-wrapper {
+  position: relative;
+  perspective: 1600px;
+}
+
+.modal-content {
+  width: 740px;
+  height: 480px;
+}
+
+.card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.8s ease;
+}
+
+.card-inner.flipped {
+  transform: rotateY(180deg);
+}
+
+.modal-side {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 40px;
+  box-sizing: border-box;
+  text-align: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background: linear-gradient(to bottom, #1a33ff, #000a99);
+  border: 6px solid white;
+  box-shadow: 0 0 30px rgba(0,0,0,0.8), inset 0 0 20px rgba(255,255,255,0.1);
+  font-family: "ITC Korinna", "Korinna", "Georgia", serif;
+  color: white;
+  text-shadow: 2px 2px 4px black;
+}
+
+.buzzer-banner {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.65);
+  border: 2px solid #FFD700;
+  border-radius: 10px;
+  padding: 8px 22px;
+  font-family: 'Anton', sans-serif;
+  font-size: 1.4rem;
+  letter-spacing: 2px;
+  color: #FFD700;
+  text-shadow: 1px 1px 0 #000;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.buzzer-banner.visible {
+  opacity: 1;
+  transform: translateX(-50%) scale(1.04);
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.7);
+}
+
+.question-text { font-size: 2rem; line-height: 1.3; }
+
+.back-side {
+  transform: rotateY(180deg);
+  justify-content: space-between;
+  padding-top: 75px;
+  padding-bottom: 28px;
+}
+
+.answer-value {
+  position: absolute;
+  top: 22px;
+  font-family: 'Anton', sans-serif;
+  font-size: 2rem;
+  letter-spacing: 2px;
+  color: #FFD700;
+  text-shadow: 2px 2px 0 #000, 0 0 10px rgba(255,215,0,0.5);
+}
+
+.answer-text {
+  color: #FFD700;
+  font-size: 2.8rem;
+  line-height: 1.2;
+  margin: auto 0;
+  text-shadow: 2px 2px 10px black, 0 0 20px rgba(255,215,0,0.6);
+}
+
+.winner-note {
+  font-family: 'Anton', sans-serif;
+  font-size: 1.35rem;
+  letter-spacing: 1.5px;
+  color: #4ade80;
+  text-shadow: 1px 1px 0 #000;
+  min-height: 28px;
+}
+
+.answer-btn {
+  margin-top: 40px;
+  padding: 14px 30px;
+  border: none;
+  border-radius: 12px;
+  background: #FFD700;
+  color: black;
+  font-family: 'Anton', sans-serif;
+  font-size: 1rem;
+  letter-spacing: 1px;
+  cursor: pointer;
+  box-shadow: 0 5px 14px rgba(0,0,0,0.6);
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.answer-btn:hover { transform: scale(1.08); filter: brightness(1.1); }
+
+.close-x {
+  position: absolute;
+  top: -20px;
+  right: -20px;
+  width: 42px;
+  height: 42px;
+  border: 3px solid white;
+  border-radius: 50%;
+  color: white;
+  font-size: 1.5rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  background: rgba(0,0,0,0.7);
+  z-index: 999;
+}
+
+.close-x:hover { background: white; color: black; }
+
+/* QR CODE POPUP */
+.qr-card {
+  position: relative;
+  background: linear-gradient(to bottom, #1a33ff, #000a99);
+  border: 6px solid white;
+  border-radius: 18px;
+  padding: 32px 36px;
+  text-align: center;
+  color: white;
+  box-shadow: 0 0 40px rgba(0,0,0,0.9);
+  max-width: 420px;
+  width: 90%;
+}
+
+.qr-title {
+  font-size: 2rem;
+  color: #FFD700;
+  letter-spacing: 2px;
+  text-shadow: 2px 2px 0 #000;
+  margin-bottom: 14px;
+}
+
+.qr-box {
+  background: white;
+  padding: 16px;
+  border-radius: 12px;
+  display: inline-block;
+  margin: 8px 0 14px;
+}
+
+.qr-url {
+  font-family: monospace;
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.85);
+  word-break: break-all;
+  margin-bottom: 18px;
+}
+
+.qr-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.qr-btn {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 10px;
+  font-family: 'Anton', sans-serif;
+  font-size: 1rem;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.qr-switch { background: #FFD700; color: black; }
+.qr-close { background: rgba(0,0,0,0.6); color: white; border: 2px solid white; }
+
+/* WINNER MODAL (ONLY WINNER DISPLAYED) */
+.winner-modal {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle, rgba(20, 110, 50, 0.92), rgba(0, 0, 0, 0.96));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+  z-index: 200;
+}
+
+.winner-modal.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.winner-card {
+  background: linear-gradient(to bottom, #15803d, #052e16);
+  border: 6px solid #FFD700;
+  border-radius: 20px;
+  padding: 46px 56px;
+  text-align: center;
+  color: white;
+  box-shadow: 0 0 60px rgba(74, 222, 128, 0.7);
+  max-width: 620px;
+  width: 90%;
+}
+
+.winner-label {
+  font-size: 1.8rem;
+  letter-spacing: 4px;
+  color: #86efac;
+  margin-bottom: 10px;
+}
+
+.winner-name {
+  font-size: 3.4rem;
+  color: #FFD700;
+  letter-spacing: 2px;
+  text-shadow: 3px 3px 0 #000;
+  margin-bottom: 12px;
+}
+
+.winner-score {
+  font-size: 2.2rem;
+  color: white;
+  letter-spacing: 2px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- SCOREBOARD -->
+<div class="scoreboard">
+  <div class="scoreboard-title">SCORES</div>
+  <div class="player-list" id="playerList">
+    <span class="empty-hint">Waiting for students to join...</span>
+  </div>
+  <button class="topbar-btn" id="openQrBtn" title="Show QR Code">QR</button>
+  <button class="topbar-btn" id="soundToggleBtn" title="Mute / Unmute Sound">🔊</button>
+</div>
+
+<!-- BOARD -->
+<div class="board" id="board"></div>
+
+<!-- QUESTION MODAL -->
+<div class="modal" id="modal">
+  <div class="modal-wrapper">
+    <div class="close-x" onclick="closeModal()">×</div>
+    <div class="modal-content">
+      <div class="card-inner" id="cardInner">
+        <div class="modal-side front-side">
+          <div class="buzzer-banner" id="buzzerBanner"></div>
+          <div class="question-text" id="questionText"></div>
+          <button class="answer-btn" id="answerBtn" data-key=" " onclick="flipCard()">
+            SHOW ANSWER
+          </button>
+        </div>
+        <div class="modal-side back-side">
+          <div class="answer-value" id="answerValue"></div>
+          <div class="answer-text" id="answerText"></div>
+          <div class="winner-note" id="winnerNote"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- QR CODE POPUP (OPENS AUTOMATICALLY) -->
+<div class="modal active" id="qrModal">
+  <div class="qr-card">
+    <div class="close-x" onclick="closeQrModal()">×</div>
+    <div class="qr-title" id="qrTitle">JOIN AS STUDENT</div>
+    <div class="qr-box" id="qrCodeBox"></div>
+    <div class="qr-url" id="qrUrlText"></div>
+    <div class="qr-actions">
+      <button class="qr-btn qr-switch" id="qrSwitchBtn">SWITCH TO TEACHER QR</button>
+      <button class="qr-btn qr-close" onclick="closeQrModal()">START GAME</button>
+    </div>
+  </div>
+</div>
+
+<!-- WINNER MODAL (SHOWS ONLY THE WINNER) -->
+<div class="winner-modal" id="winnerModal">
+  <div class="winner-card">
+    <div class="close-x" onclick="document.getElementById('winnerModal').classList.remove('active')">×</div>
+    <div class="winner-label" id="winnerLabel">CHAMPION</div>
+    <div class="winner-name" id="winnerName">—</div>
+    <div class="winner-score" id="winnerScore">0 PTS</div>
+  </div>
+</div>
+
+<script>
+/* SOUND EFFECTS (WEB AUDIO API) */
+let audioCtx = null;
+let soundEnabled = true;
+
+function getAudioContext() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioContextClass();
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+function playTone(freq, type, startTime, duration, volume = 0.15, endFreq = null) {
+  if (!soundEnabled) return;
+  const ctx = getAudioContext();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, startTime);
+  if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
+  gain.gain.setValueAtTime(0.001, startTime);
+  gain.gain.linearRampToValueAtTime(volume, startTime + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.02);
+}
+
+const sfx = {
+  selectTile() {
+    if (!soundEnabled) return;
+    const now = getAudioContext().currentTime;
+    playTone(440, "triangle", now, 0.14, 0.16);
+    playTone(554.37, "triangle", now + 0.07, 0.14, 0.16);
+    playTone(659.25, "triangle", now + 0.14, 0.24, 0.18);
+  },
+  flipCard() {
+    if (!soundEnabled) return;
+    const now = getAudioContext().currentTime;
+    playTone(220, "sine", now, 0.22, 0.12, 620);
+    playTone(880, "triangle", now + 0.14, 0.28, 0.15);
+  },
+  buzzIn() {
+    if (!soundEnabled) return;
+    const now = getAudioContext().currentTime;
+    playTone(880, "sawtooth", now, 0.12, 0.14);
+    playTone(1046.5, "sawtooth", now + 0.12, 0.18, 0.14);
+  },
+  awardPoints() {
+    if (!soundEnabled) return;
+    const now = getAudioContext().currentTime;
+    playTone(523.25, "triangle", now, 0.14, 0.18);
+    playTone(659.25, "triangle", now + 0.08, 0.14, 0.18);
+    playTone(783.99, "triangle", now + 0.16, 0.14, 0.18);
+    playTone(1046.50, "sine", now + 0.24, 0.42, 0.22);
+  },
+  wrongBuzzer() {
+    if (!soundEnabled) return;
+    const now = getAudioContext().currentTime;
+    playTone(220, "sawtooth", now, 0.28, 0.14, 150);
+  },
+  editScore() {
+    if (!soundEnabled) return;
+    const now = getAudioContext().currentTime;
+    playTone(700, "sine", now, 0.08, 0.12);
+  },
+  closeModal() {
+    if (!soundEnabled) return;
+    const now = getAudioContext().currentTime;
+    playTone(480, "sine", now, 0.12, 0.11, 300);
+  }
+};
+
+/* ELEMENTS */
+const board = document.getElementById("board");
+const modal = document.getElementById("modal");
+const questionText = document.getElementById("questionText");
+const answerValue = document.getElementById("answerValue");
+const answerText = document.getElementById("answerText");
+const winnerNote = document.getElementById("winnerNote");
+const buzzerBanner = document.getElementById("buzzerBanner");
+const cardInner = document.getElementById("cardInner");
+const answerBtn = document.getElementById("answerBtn");
+const playerList = document.getElementById("playerList");
+const soundToggleBtn = document.getElementById("soundToggleBtn");
+
+const qrModal = document.getElementById("qrModal");
+const qrTitle = document.getElementById("qrTitle");
+const qrCodeBox = document.getElementById("qrCodeBox");
+const qrUrlText = document.getElementById("qrUrlText");
+const qrSwitchBtn = document.getElementById("qrSwitchBtn");
+const openQrBtn = document.getElementById("openQrBtn");
+
+const winnerModal = document.getElementById("winnerModal");
+const winnerLabel = document.getElementById("winnerLabel");
+const winnerName = document.getElementById("winnerName");
+const winnerScore = document.getElementById("winnerScore");
+
+/* QR CODE LOGIC */
+let qrMode = "student";
+function getBaseUrl() {
+  const path = window.location.pathname.substring(0, window.location.pathname.lastIndexOf("/") + 1);
+  return window.location.origin + path;
+}
+function renderQr() {
+  const targetFile = qrMode === "student" ? "student.html" : "teacher.html";
+  const url = getBaseUrl() + targetFile;
+  qrTitle.textContent = qrMode === "student" ? "JOIN AS STUDENT" : "TEACHER ADMIN PANEL";
+  qrSwitchBtn.textContent = qrMode === "student" ? "SWITCH TO TEACHER QR" : "SWITCH TO STUDENT QR";
+  qrUrlText.textContent = url;
+  qrCodeBox.innerHTML = "";
+  new QRCode(qrCodeBox, {
+    text: url,
+    width: 210,
+    height: 210,
+    colorDark: "#000000",
+    colorLight: "#ffffff"
+  });
+}
+qrSwitchBtn.addEventListener("click", () => {
+  qrMode = qrMode === "student" ? "teacher" : "student";
+  renderQr();
+});
+openQrBtn.addEventListener("click", () => {
+  renderQr();
+  qrModal.classList.add("active");
+});
+function closeQrModal() {
+  qrModal.classList.remove("active");
+}
+renderQr();
+
+soundToggleBtn.addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  soundToggleBtn.textContent = soundEnabled ? "🔊" : "🔇";
+  if (soundEnabled) sfx.editScore();
+});
+
+/* BUILD BOARD & KEEP TILE REFS */
+const tileMap = {}; // key: "col_row"
+categories.forEach(cat => {
+  const div = document.createElement("div");
+  div.classList.add("cell", "category");
+  div.textContent = cat;
+  board.appendChild(div);
+});
+
+values.forEach((value, rowIndex) => {
+  categories.forEach((_, colIndex) => {
+    const key = `${colIndex}_${rowIndex}`;
+    const div = document.createElement("div");
+    div.classList.add("cell", "value");
+    div.textContent = value;
+    tileMap[key] = div;
+
+    div.addEventListener("click", () => {
+      if (div.classList.contains("used")) return;
+      openQuestion(colIndex, rowIndex);
+    });
+
+    board.appendChild(div);
+  });
+});
+
+/* FIREBASE REAL-TIME SYNC */
+const gameRef = db.ref("game");
+const teamsRef = db.ref("teams");
+const usedTilesRef = db.ref("usedTiles");
+
+let latestTeams = {};
+let usedTiles = {};
+let lastBuzzedId = null;
+let lastStatus = "idle";
+let lastTileKey = null;
+
+function openQuestion(colIndex, rowIndex) {
+  const key = `${colIndex}_${rowIndex}`;
+  const value = values[rowIndex];
+  const item = qa[colIndex][rowIndex];
+
+  const updates = {};
+  Object.keys(latestTeams).forEach(id => {
+    updates[`teams/${id}/lockedOut`] = false;
+  });
+  updates[`usedTiles/${key}`] = true;
+  updates["game"] = {
+    status: "question",
+    activeTileKey: key,
+    activeCol: colIndex,
+    activeRow: rowIndex,
+    currentQuestion: item.q,
+    currentAnswer: item.a,
+    currentValue: value,
+    buzzedTeamId: null,
+    buzzerLocked: false,
+    lastResult: null,
+    lastWinnerName: null
+  };
+  db.ref().update(updates);
+}
+
+function renderScoreboard(teams, buzzedTeamId) {
+  playerList.innerHTML = "";
+  const entries = Object.entries(teams || {});
+
+  if (entries.length === 0) {
+    const hint = document.createElement("span");
+    hint.className = "empty-hint";
+    hint.textContent = "Waiting for students to join...";
+    playerList.appendChild(hint);
+    return;
+  }
+
+  entries.forEach(([id, team]) => {
+    const item = document.createElement("div");
+    item.classList.add("player-item");
+    if (id === buzzedTeamId) item.classList.add("buzzed");
+    if (team.lockedOut) item.classList.add("locked-out");
+
+    const nameSpan = document.createElement("span");
+    nameSpan.classList.add("player-name");
+    nameSpan.textContent = team.name || "Unnamed";
+
+    const scoreSpan = document.createElement("span");
+    scoreSpan.classList.add("player-score");
+    scoreSpan.textContent = team.score ?? 0;
+
+    item.appendChild(nameSpan);
+    item.appendChild(scoreSpan);
+    playerList.appendChild(item);
+  });
+}
+
+function showMainWinnerModal(teams) {
+  const entries = Object.entries(teams || {});
+  if (entries.length === 0) {
+    winnerLabel.textContent = "GAME OVER";
+    winnerName.textContent = "NO TEAMS";
+    winnerScore.textContent = "";
+    winnerModal.classList.add("active");
+    return;
+  }
+  let maxScore = -Infinity;
+  entries.forEach(([, t]) => {
+    const s = Number(t.score ?? 0);
+    if (s > maxScore) maxScore = s;
+  });
+  const winners = entries.filter(([, t]) => Number(t.score ?? 0) === maxScore);
+  winnerLabel.textContent = winners.length > 1 ? "TIE — WINNERS" : "CHAMPION";
+  winnerName.textContent = winners.map(([, t]) => t.name).join(" & ");
+  winnerScore.textContent = `${maxScore} PTS`;
+  winnerModal.classList.add("active");
+}
+
+function finalizeGameIfAllUsed() {
+  const totalTiles = categories.length * values.length;
+  const usedCount = Object.keys(usedTiles).length;
+  if (usedCount >= totalTiles && totalTiles > 0) {
+    gameRef.update({
+      status: "finished",
+      buzzerLocked: true,
+      buzzedTeamId: null
+    });
+  }
+}
+
+usedTilesRef.on("value", (snap) => {
+  usedTiles = snap.val() || {};
+  Object.keys(tileMap).forEach(key => {
+    if (usedTiles[key]) {
+      tileMap[key].classList.add("used");
+    } else {
+      tileMap[key].classList.remove("used");
+    }
+  });
+});
+
+teamsRef.on("value", (snap) => {
+  latestTeams = snap.val() || {};
+  renderScoreboard(latestTeams, lastBuzzedId);
+});
+
+gameRef.on("value", (snap) => {
+  const game = snap.val() || {};
+  const buzzedId = game.buzzedTeamId || null;
+
+  if (buzzedId && buzzedId !== lastBuzzedId) sfx.buzzIn();
+  if (!buzzedId && lastBuzzedId && game.status === "question") sfx.wrongBuzzer();
+
+  lastBuzzedId = buzzedId;
+  renderScoreboard(latestTeams, buzzedId);
+
+  if (buzzedId && latestTeams[buzzedId]) {
+    buzzerBanner.textContent = `🔔 ${latestTeams[buzzedId].name.toUpperCase()} BUZZED IN!`;
+    buzzerBanner.classList.add("visible");
+  } else {
+    buzzerBanner.classList.remove("visible");
+  }
+
+  // Open modal automatically when teacher or main board selects a question
+  if (game.status === "question" && game.activeTileKey !== lastTileKey) {
+    lastTileKey = game.activeTileKey;
+    sfx.selectTile();
+    questionText.textContent = game.currentQuestion || "";
+    answerValue.textContent = game.currentValue || "";
+    answerText.textContent = game.currentAnswer || "";
+    winnerNote.textContent = "";
+    cardInner.classList.remove("flipped");
+    modal.classList.add("active");
+    qrModal.classList.remove("active");
+  }
+
+  // Flip card when answer is revealed
+  if (game.status === "answer" && lastStatus !== "answer") {
+    if (modal.classList.contains("active")) {
+      sfx.flipCard();
+      cardInner.classList.add("flipped");
+      if (game.lastResult === "correct" && game.lastWinnerName) {
+        sfx.awardPoints();
+        winnerNote.textContent = `✔ +${game.currentValue} TO ${game.lastWinnerName.toUpperCase()}`;
+      } else {
+        winnerNote.textContent = "NO POINTS AWARDED";
+      }
+    }
+  }
+
+  // Close modal when returning to idle
+  if (game.status === "idle" && lastStatus !== "idle") {
+    modal.classList.remove("active");
+    cardInner.classList.remove("flipped");
+    lastTileKey = null;
+  }
+
+  // Game finished: show winner modal ONLY
+  if (game.status === "finished" && lastStatus !== "finished") {
+    modal.classList.remove("active");
+    cardInner.classList.remove("flipped");
+    showMainWinnerModal(latestTeams);
+  }
+
+  if (game.status !== "finished") {
+    winnerModal.classList.remove("active");
+  }
+
+  lastStatus = game.status || "idle";
+});
+
+function flipCard() {
+  sfx.flipCard();
+  cardInner.classList.toggle("flipped");
+  if (cardInner.classList.contains("flipped")) {
+    gameRef.update({ status: "answer", buzzerLocked: true });
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!modal.classList.contains("active")) return;
+  if (e.key === answerBtn.dataset.key) {
+    e.preventDefault();
+    answerBtn.click();
+  }
+});
+
+function closeModal() {
+  if (modal.classList.contains("active")) sfx.closeModal();
+  modal.classList.remove("active");
+  cardInner.classList.remove("flipped");
+  lastTileKey = null;
+  gameRef.update({
+    status: "idle",
+    activeTileKey: null,
+    buzzedTeamId: null,
+    buzzerLocked: true,
+    currentQuestion: "",
+    currentAnswer: "",
+    currentValue: 0
+  }).then(() => finalizeGameIfAllUsed());
+}
+
+modal.addEventListener("click", (e) => {
+  if (e.target === modal) closeModal();
+});
+</script>
+</body>
+</html>

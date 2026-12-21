@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="shortcut icon" href="Junshin.png" type="Junshin.ico" />
+<title>Jeopardy Teacher Admin</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="./firebase-config.js"></script>
+<script src="./questions.js"></script>
+
+<style>
+@font-face {
+    font-family: "Anton";
+    src: url("./Anton-Regular.ttf") format("truetype");
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle, #000428, #000000);
+  font-family: 'Anton', sans-serif;
+  color: white;
+  padding: 18px;
+}
+.container {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.panel {
+  background: linear-gradient(to bottom, #0d1b8c, #00064d);
+  border: 4px solid #222;
+  outline: 2px solid #1a33ff;
+  border-radius: 12px;
+  padding: 16px 18px;
+  box-shadow: 0 0 20px rgba(0,0,0,0.7);
+}
+.header-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+h1, h2 {
+  margin: 0;
+  color: #FFD700;
+  letter-spacing: 1.5px;
+  text-shadow: 2px 2px 0 #000;
+}
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.25rem; margin-bottom: 10px; }
+
+.qa-box {
+  background: rgba(0,0,0,0.5);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-family: "Georgia", serif;
+  line-height: 1.4;
+  margin-bottom: 12px;
+  font-size: 0.98rem;
+}
+.qa-label {
+  font-family: 'Anton', sans-serif;
+  color: #FFD700;
+  letter-spacing: 1px;
+  margin-right: 6px;
+}
+
+.buzzed-box {
+  background: rgba(0,0,0,0.6);
+  border: 2px solid rgba(255,255,255,0.2);
+  border-radius: 10px;
+  padding: 12px;
+  text-align: center;
+  font-size: 1.3rem;
+  letter-spacing: 1.5px;
+  margin-bottom: 12px;
+}
+.buzzed-box.active {
+  border-color: #FFD700;
+  background: rgba(255,215,0,0.18);
+  color: #FFD700;
+}
+
+.btn-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+button {
+  font-family: 'Anton', sans-serif;
+  letter-spacing: 1px;
+  font-size: 1rem;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+button:hover:not(:disabled) { filter: brightness(1.12); transform: scale(1.02); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.btn-correct { background: #22c55e; color: #052e16; }
+.btn-incorrect { background: #ef4444; color: white; }
+.btn-reveal { background: #FFD700; color: black; }
+.btn-close { background: #334155; color: white; border: 1px solid #64748b; }
+.btn-end { background: #b91c1c; color: white; border: 2px solid #fca5a5; }
+.btn-reset { background: #0f172a; color: #94a3b8; border: 1px solid #475569; font-size: 0.9rem; padding: 8px 12px; }
+
+/* MINI GAME BOARD */
+.mini-board {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  background: black;
+  padding: 4px;
+  border: 3px solid #222;
+}
+.mini-cell {
+  background: linear-gradient(to bottom, #1a33ff, #000a99);
+  border: 2px solid black;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px 4px;
+  font-size: 0.9rem;
+}
+.mini-cat {
+  color: white;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+  min-height: 36px;
+}
+.mini-val {
+  color: #FFD700;
+  cursor: pointer;
+  min-height: 40px;
+  font-size: 1rem;
+}
+.mini-val:hover:not(.used) { filter: brightness(1.25); }
+.mini-val.used {
+  background: #0b0b0b;
+  color: #333;
+  cursor: default;
+}
+
+/* TEAM ROWS */
+.team-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  background: rgba(0,0,0,0.45);
+  border: 2px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.team-row.buzzed { border-color: #FFD700; }
+.team-row.locked { opacity: 0.55; border-color: #ef4444; }
+.team-row input[type="text"] {
+  flex: 1;
+  min-width: 140px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 2px solid #1a33ff;
+  background: rgba(0,0,0,0.7);
+  color: white;
+  font-family: 'Anton', sans-serif;
+  font-size: 1rem;
+}
+.team-row input[type="number"] {
+  width: 90px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 2px solid #FFD700;
+  background: rgba(0,0,0,0.7);
+  color: #FFD700;
+  font-family: 'Anton', sans-serif;
+  font-size: 1.05rem;
+  text-align: right;
+}
+.btn-save { background: #1a33ff; color: white; padding: 8px 14px; }
+.btn-del { background: transparent; color: #ff5c5c; border: 1px solid #ff5c5c; padding: 8px 12px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="panel">
+    <div class="header-row">
+      <h1>TEACHER CONTROL PANEL</h1>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn-end" id="endGameBtn">STOP & FINALIZE GAME</button>
+        <button class="btn-reset" id="resetBoardBtn">RESET BOARD</button>
+      </div>
+    </div>
+
+    <div class="qa-box">
+      <div><span class="qa-label">VALUE:</span> <span id="valText">—</span></div>
+      <div><span class="qa-label">Q:</span> <span id="qText">Select a tile below or on the main board.</span></div>
+      <div><span class="qa-label">A:</span> <span id="aText">—</span></div>
+    </div>
+
+    <div class="buzzed-box" id="buzzedBox">No team has buzzed in yet.</div>
+
+    <div class="btn-row">
+      <button class="btn-correct" id="correctBtn" disabled>✔ CORRECT (+PTS & FLIP)</button>
+      <button class="btn-incorrect" id="incorrectBtn" disabled>✖ INCORRECT (CLEAR BUZZ)</button>
+      <button class="btn-reveal" id="revealBtn">CLEAR ALL & REVEAL</button>
+      <button class="btn-close" id="closeModalBtn">CLOSE QUESTION</button>
+    </div>
+  </div>
+
+  <!-- SMALLER GAME BOARD FOR SELECTING QUESTIONS -->
+  <div class="panel">
+    <h2>GAME BOARD (SELECT TO SHOW ON MAIN SCREEN)</h2>
+    <div class="mini-board" id="miniBoard"></div>
+  </div>
+
+  <!-- TEAM MANAGEMENT -->
+  <div class="panel">
+    <h2>MANAGE TEAMS & SCORES</h2>
+    <div id="teamsContainer">Waiting for teams to join...</div>
+  </div>
+</div>
+
+<script>
+const valText = document.getElementById("valText");
+const qText = document.getElementById("qText");
+const aText = document.getElementById("aText");
+const buzzedBox = document.getElementById("buzzedBox");
+const correctBtn = document.getElementById("correctBtn");
+const incorrectBtn = document.getElementById("incorrectBtn");
+const revealBtn = document.getElementById("revealBtn");
+const closeModalBtn = document.getElementById("closeModalBtn");
+const endGameBtn = document.getElementById("endGameBtn");
+const resetBoardBtn = document.getElementById("resetBoardBtn");
+const miniBoard = document.getElementById("miniBoard");
+const teamsContainer = document.getElementById("teamsContainer");
+
+let gameState = {};
+let teamsData = {};
+let usedTiles = {};
+const miniTileMap = {};
+
+// Build Mini Board
+categories.forEach(cat => {
+  const cell = document.createElement("div");
+  cell.className = "mini-cell mini-cat";
+  cell.textContent = cat;
+  miniBoard.appendChild(cell);
+});
+
+values.forEach((value, rowIndex) => {
+  categories.forEach((_, colIndex) => {
+    const key = `${colIndex}_${rowIndex}`;
+    const cell = document.createElement("div");
+    cell.className = "mini-cell mini-val";
+    cell.textContent = value;
+    miniTileMap[key] = cell;
+
+    cell.addEventListener("click", () => {
+      if (cell.classList.contains("used")) return;
+      const item = qa[colIndex][rowIndex];
+      const updates = {};
+      Object.keys(teamsData).forEach(id => {
+        updates[`teams/${id}/lockedOut`] = false;
+      });
+      updates[`usedTiles/${key}`] = true;
+      updates["game"] = {
+        status: "question",
+        activeTileKey: key,
+        activeCol: colIndex,
+        activeRow: rowIndex,
+        currentQuestion: item.q,
+        currentAnswer: item.a,
+        currentValue: value,
+        buzzedTeamId: null,
+        buzzerLocked: false,
+        lastResult: null,
+        lastWinnerName: null
+      };
+      db.ref().update(updates);
+    });
+
+    miniBoard.appendChild(cell);
+  });
+});
+
+function renderAdmin() {
+  valText.textContent = gameState.currentValue || "—";
+  qText.textContent = gameState.currentQuestion || "Select a tile below or on the main board.";
+  aText.textContent = gameState.currentAnswer || "—";
+
+  const buzzedId = gameState.buzzedTeamId;
+  const buzzedTeam = buzzedId ? teamsData[buzzedId] : null;
+
+  if (gameState.status === "finished") {
+    buzzedBox.textContent = "GAME FINALIZED — WINNERS DISPLAYED";
+    buzzedBox.classList.add("active");
+    correctBtn.disabled = true;
+    incorrectBtn.disabled = true;
+  } else if (buzzedTeam) {
+    buzzedBox.textContent = `🔔 BUZZED IN: ${buzzedTeam.name.toUpperCase()}`;
+    buzzedBox.classList.add("active");
+    correctBtn.disabled = false;
+    incorrectBtn.disabled = false;
+  } else {
+    buzzedBox.textContent = gameState.status === "question"
+      ? "Buzzers OPEN — waiting for a buzz..."
+      : "No team has buzzed in yet.";
+    buzzedBox.classList.remove("active");
+    correctBtn.disabled = true;
+    incorrectBtn.disabled = true;
+  }
+
+  teamsContainer.innerHTML = "";
+  const entries = Object.entries(teamsData);
+  if (entries.length === 0) {
+    teamsContainer.textContent = "Waiting for teams to join...";
+    return;
+  }
+
+  entries.forEach(([id, team]) => {
+    const row = document.createElement("div");
+    row.className = "team-row";
+    if (id === buzzedId) row.classList.add("buzzed");
+    if (team.lockedOut) row.classList.add("locked");
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.value = team.name || "";
+    nameInput.maxLength = 18;
+
+    const scoreInput = document.createElement("input");
+    scoreInput.type = "number";
+    scoreInput.step = "any";
+    scoreInput.value = team.score ?? 0;
+
+    const saveBtn = document.createElement("button");
+    saveBtn.className = "btn-save";
+    saveBtn.textContent = "SAVE";
+    saveBtn.onclick = () => {
+      const parsedScore = parseFloat(scoreInput.value);
+      db.ref(`teams/${id}`).update({
+        name: nameInput.value.trim() || "Unnamed",
+        score: isNaN(parsedScore) ? 0 : parsedScore
+      });
+    };
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn-del";
+    delBtn.textContent = "DELETE";
+    delBtn.onclick = () => {
+      db.ref(`teams/${id}`).remove();
+      if (gameState.buzzedTeamId === id) {
+        db.ref("game/buzzedTeamId").set(null);
+      }
+    };
+
+    row.appendChild(nameInput);
+    row.appendChild(scoreInput);
+    row.appendChild(saveBtn);
+    row.appendChild(delBtn);
+    teamsContainer.appendChild(row);
+  });
+}
+
+db.ref("usedTiles").on("value", (snap) => {
+  usedTiles = snap.val() || {};
+  Object.keys(miniTileMap).forEach(key => {
+    if (usedTiles[key]) miniTileMap[key].classList.add("used");
+    else miniTileMap[key].classList.remove("used");
+  });
+});
+
+db.ref("game").on("value", (snap) => {
+  gameState = snap.val() || {};
+  renderAdmin();
+});
+
+db.ref("teams").on("value", (snap) => {
+  teamsData = snap.val() || {};
+  renderAdmin();
+});
+
+correctBtn.addEventListener("click", () => {
+  const buzzedId = gameState.buzzedTeamId;
+  if (!buzzedId || !teamsData[buzzedId]) return;
+  const team = teamsData[buzzedId];
+  const newScore = (team.score || 0) + (gameState.currentValue || 0);
+  const updates = {};
+  updates[`teams/${buzzedId}/score`] = newScore;
+  updates["game/status"] = "answer";
+  updates["game/buzzerLocked"] = true;
+  updates["game/lastResult"] = "correct";
+  updates["game/lastWinnerName"] = team.name;
+  db.ref().update(updates);
+});
+
+incorrectBtn.addEventListener("click", () => {
+  const buzzedId = gameState.buzzedTeamId;
+  if (!buzzedId) return;
+  const updates = {};
+  updates[`teams/${buzzedId}/lockedOut`] = true;
+  updates["game/buzzedTeamId"] = null;
+  updates["game/buzzerLocked"] = false;
+  db.ref().update(updates);
+});
+
+revealBtn.addEventListener("click", () => {
+  const updates = {};
+  Object.keys(teamsData).forEach(id => {
+    updates[`teams/${id}/lockedOut`] = false;
+  });
+  updates["game/buzzedTeamId"] = null;
+  updates["game/buzzerLocked"] = true;
+  updates["game/status"] = "answer";
+  updates["game/lastResult"] = "none";
+  updates["game/lastWinnerName"] = null;
+  db.ref().update(updates);
+});
+
+closeModalBtn.addEventListener("click", () => {
+  db.ref("game").update({
+    status: "idle",
+    activeTileKey: null,
+    buzzedTeamId: null,
+    buzzerLocked: true,
+    currentQuestion: "",
+    currentAnswer: "",
+    currentValue: 0
+  }).then(() => {
+    const totalTiles = categories.length * values.length;
+    if (Object.keys(usedTiles).length >= totalTiles) {
+      db.ref("game").update({ status: "finished", buzzerLocked: true, buzzedTeamId: null });
+    }
+  });
+});
+
+endGameBtn.addEventListener("click", () => {
+  if (!confirm("Stop the game and finalize scores now?")) return;
+  db.ref("game").update({
+    status: "finished",
+    buzzerLocked: true,
+    buzzedTeamId: null
+  });
+});
+
+resetBoardBtn.addEventListener("click", () => {
+  if (!confirm("Reset all used board tiles and start a fresh round? (Teams & scores stay.)")) return;
+  db.ref().update({
+    usedTiles: null,
+    game: {
+      status: "idle",
+      activeTileKey: null,
+      buzzedTeamId: null,
+      buzzerLocked: true,
+      currentQuestion: "",
+      currentAnswer: "",
+      currentValue: 0
+    }
+  });
+});
+</script>
+</body>
+</html>
