@@ -211,8 +211,8 @@ input {
    MANUAL END-GAME SOUND EFFECTS (REPLACE FILENAMES WITH YOUR MP3 FILES)
    Place your victory.mp3 and losing.mp3 in the same folder as this file.
    ===================================================================== */
-const VICTORY_SOUND_MP3 = "./victory.mp3"; // <-- Edit path/filename to your winning MP3
-const LOSING_SOUND_MP3  = "./losing.mp3";  // <-- Edit path/filename to your losing MP3
+const VICTORY_SOUND_MP3 = "./win.mp3"; // <-- Edit path/filename to your winning MP3
+const LOSING_SOUND_MP3  = "./lose.mp3";  // <-- Edit path/filename to your losing MP3
 
 function playEndGameSound(isWinner) {
   const src = isWinner ? VICTORY_SOUND_MP3 : LOSING_SOUND_MP3;
